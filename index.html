@@ -1,0 +1,893 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>멤버십 보상 풀 시뮬레이션 — 여유 풀 이월 + 풀 증액 분석</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', sans-serif;
+  background: #F8F8F7; color: #1a1a1a;
+  font-size: 14px; line-height: 1.6;
+}
+.page { max-width: 1040px; margin: 0 auto; padding: 48px 32px; }
+@media(max-width:640px){ .page { padding: 24px 16px; } }
+
+/* Header */
+.header { margin-bottom: 36px; }
+.header-top { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 12px; }
+.doc-badge { font-size: 11px; font-weight: 600; letter-spacing: 0.5px; color: #4338CA; background: #EEF2FF; padding: 4px 10px; border-radius: 20px; display: inline-block; margin-bottom: 12px; }
+.header h1 { font-size: 24px; font-weight: 700; letter-spacing: -0.3px; margin-bottom: 8px; }
+.header .desc { font-size: 13.5px; color: #666; max-width: 700px; line-height: 1.7; }
+.header-meta { font-size: 12px; color: #aaa; white-space: nowrap; }
+hr { border: none; border-top: 1px solid #EBEBEA; margin: 32px 0; }
+.sec-label { font-size: 11px; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: #B0B0B0; margin-bottom: 12px; margin-top: 32px; }
+
+/* Scenario buttons */
+.scenario-row { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; }
+.sc-btn { display: flex; flex-direction: column; gap: 2px; padding: 10px 16px; border-radius: 10px; border: 1.5px solid #E5E5E3; background: #fff; cursor: pointer; transition: all 0.15s; text-align: left; }
+.sc-btn:hover { border-color: #4338CA; }
+.sc-btn.active { background: #4338CA; border-color: #4338CA; }
+.sc-btn .sc-name { font-size: 12px; font-weight: 700; color: #333; }
+.sc-btn.active .sc-name { color: #fff; }
+.sc-btn .sc-desc { font-size: 10.5px; color: #999; }
+.sc-btn.active .sc-desc { color: rgba(255,255,255,0.7); }
+
+/* KPI */
+.kpi-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; }
+@media(max-width:700px){ .kpi-grid { grid-template-columns: repeat(2,1fr); } }
+.kpi { background: #fff; border-radius: 12px; padding: 16px 18px; border: 1px solid #EBEBEA; }
+.kpi.hl     { background: #4338CA; border-color: #4338CA; }
+.kpi.good   { background: #F0FDF4; border-color: #D1FAE5; }
+.kpi.trigger{ background: #FFF7ED; border-color: #FED7AA; }
+.kpi.warn   { background: #FEF3F2; border-color: #FEE2E2; }
+.kpi-label { font-size: 11px; color: #888; margin-bottom: 6px; font-weight: 500; }
+.kpi.hl .kpi-label { color: rgba(255,255,255,0.65); }
+.kpi.good .kpi-label { color: #166534; }
+.kpi.trigger .kpi-label { color: #9A3412; }
+.kpi.warn .kpi-label { color: #991B1B; }
+.kpi-val { font-size: 22px; font-weight: 700; color: #1a1a1a; line-height: 1.2; }
+.kpi.hl .kpi-val { color: #fff; }
+.kpi.good .kpi-val { color: #15803D; }
+.kpi.trigger .kpi-val { color: #C2410C; }
+.kpi.warn .kpi-val { color: #DC2626; }
+.kpi-sub { font-size: 11px; color: #C0C0C0; margin-top: 5px; }
+.kpi.hl .kpi-sub { color: rgba(255,255,255,0.45); }
+.kpi.good .kpi-sub { color: #86EFAC; }
+.kpi.trigger .kpi-sub { color: #FDBA74; }
+
+/* Controls */
+.ctrl-panel { background: #fff; border: 1px solid #EBEBEA; border-radius: 12px; padding: 20px 24px; }
+.ctrl-panel-title { font-size: 13px; font-weight: 700; color: #333; margin-bottom: 16px; display: flex; align-items: center; gap: 8px; }
+.ctrl-panel-title .dot { width: 8px; height: 8px; border-radius: 50%; background: #4338CA; display: inline-block; }
+.ctrl-grid { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 16px 24px; }
+@media(max-width:720px){ .ctrl-grid { grid-template-columns: 1fr 1fr; } }
+.ctrl { display: flex; flex-direction: column; gap: 7px; }
+.ctrl-top { display: flex; justify-content: space-between; align-items: center; }
+.ctrl-name { font-size: 11.5px; font-weight: 600; color: #555; }
+.ctrl-val { font-size: 13px; font-weight: 800; min-width: 40px; text-align: right; }
+.ctrl-hint { font-size: 10.5px; color: #C8C8C8; }
+input[type="range"] { width: 100%; height: 4px; cursor: pointer; border-radius: 2px; }
+.util-bar { margin-top: 16px; padding-top: 14px; border-top: 1px solid #F0F0EE; display: flex; align-items: center; gap: 10px; font-size: 12px; color: #888; flex-wrap: wrap; }
+.badge { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 6px; font-size: 11.5px; font-weight: 700; }
+.badge-blue   { background: #EEF2FF; color: #4338CA; }
+.badge-green  { background: #F0FDF4; color: #15803D; }
+.badge-red    { background: #FEF3F2; color: #DC2626; }
+.badge-orange { background: #FFF7ED; color: #C2410C; }
+
+/* Toggle */
+.toggle-row { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid #F0F0EE; }
+.toggle-label { font-size: 12.5px; font-weight: 600; color: #444; }
+.toggle-desc  { font-size: 11px; color: #aaa; }
+.toggle-wrap { position: relative; display: inline-block; width: 36px; height: 20px; flex-shrink: 0; }
+.toggle-wrap input { opacity: 0; width: 0; height: 0; }
+.toggle-slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background: #D1D5DB; border-radius: 20px; transition: 0.2s; }
+.toggle-slider:before { position: absolute; content: ""; height: 14px; width: 14px; left: 3px; bottom: 3px; background: white; border-radius: 50%; transition: 0.2s; }
+input:checked + .toggle-slider { background: #C2410C; }
+input:checked + .toggle-slider:before { transform: translateX(16px); }
+
+/* Insight */
+.insight { background: #fff; border: 1px solid #EBEBEA; border-radius: 12px; padding: 16px 20px; font-size: 13px; line-height: 1.85; color: #444; }
+.insight strong { color: #1a1a1a; }
+.tag { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 4px; margin-right: 4px; vertical-align: middle; }
+.tag-blue   { background: #EEF2FF; color: #4338CA; }
+.tag-green  { background: #F0FDF4; color: #15803D; }
+.tag-red    { background: #FEF3F2; color: #DC2626; }
+.tag-orange { background: #FFF7ED; color: #C2410C; }
+
+/* Trigger event cards */
+.trigger-events { display: flex; flex-direction: column; gap: 8px; margin-bottom: 4px; }
+.trigger-event-card {
+  display: flex; align-items: center; gap: 14px;
+  background: #fff; border: 1.5px solid #FED7AA; border-radius: 10px;
+  padding: 12px 18px;
+}
+.trigger-event-card .ev-badge {
+  font-size: 11px; font-weight: 800; color: #fff;
+  background: #C2410C; padding: 3px 10px; border-radius: 20px;
+  white-space: nowrap; flex-shrink: 0;
+}
+.trigger-event-card .ev-month { font-size: 13px; font-weight: 700; color: #333; white-space: nowrap; }
+.trigger-event-card .ev-detail { font-size: 12px; color: #888; flex: 1; }
+.trigger-event-card .ev-arrow { font-size: 12px; color: #C2410C; font-weight: 700; }
+.trigger-none { font-size: 12.5px; color: #bbb; padding: 10px 0; }
+
+/* Charts */
+.chart-row { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; }
+@media(max-width:700px){ .chart-row { grid-template-columns: 1fr; } }
+.chart-card { background: #fff; border: 1px solid #EBEBEA; border-radius: 12px; padding: 20px; }
+.chart-card-title { font-size: 12px; font-weight: 700; color: #555; margin-bottom: 14px; }
+.chart-card-title span { font-weight: 400; color: #aaa; font-size: 11px; margin-left: 6px; }
+.chart-wrap     { position: relative; width: 100%; height: 300px; }
+.chart-wrap-sm  { position: relative; width: 100%; height: 300px; }
+.chart-wrap-lg  { position: relative; width: 100%; height: 320px; }
+
+/* Tab */
+.tab-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.tab { padding: 4px 12px; border-radius: 6px; border: 1px solid #E5E5E3; background: #fff; font-size: 11.5px; font-weight: 600; cursor: pointer; color: #777; transition: all 0.12s; }
+.tab:hover { border-color: #4338CA; color: #4338CA; }
+.tab.active { background: #4338CA; color: #fff; border-color: #4338CA; }
+
+/* Legend */
+.legend-row { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 10px; }
+.legend-item { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: #666; }
+.legend-dash  { width: 16px; height: 2px; border-radius: 1px; flex-shrink: 0; }
+.legend-dot   { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+/* Table */
+.tbl-card { background: #fff; border: 1px solid #EBEBEA; border-radius: 12px; overflow: hidden; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; }
+thead th { text-align: right; font-size: 10.5px; font-weight: 600; color: #aaa; padding: 10px 12px; background: #FAFAF9; border-bottom: 1px solid #EBEBEA; white-space: nowrap; }
+thead th:first-child { text-align: left; }
+tbody td { padding: 9px 12px; border-bottom: 1px solid #F5F5F4; text-align: right; color: #555; white-space: nowrap; }
+tbody td:first-child { text-align: left; font-weight: 700; color: #333; }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr.trigger-row { background: #FFF7ED; }
+tbody tr.trigger-row td:first-child { color: #C2410C; }
+.td-up      { color: #15803D; font-weight: 700; }
+.td-pool    { color: #4338CA; font-weight: 700; }
+.td-base-up { color: #C2410C; font-weight: 800; }
+.td-normal  { color: #666; }
+.td-basic   { color: #7C3AED; font-weight: 600; }
+.td-premium { color: #DC2626; font-weight: 600; }
+.td-acts    { color: #C2410C; }
+
+/* Policy box */
+.policy-grid { background: #fff; border: 1px solid #EBEBEA; border-radius: 12px; overflow: hidden; }
+.policy-grid-header { padding: 10px 20px; background: #FAFAF9; border-bottom: 1px solid #F0F0EE; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: #aaa; }
+.policy-grid-inner { display: grid; grid-template-columns: repeat(3,1fr); }
+@media(max-width:600px){ .policy-grid-inner { grid-template-columns: 1fr; } }
+.policy-cell { padding: 14px 18px; border-right: 1px solid #F0F0EE; }
+.policy-cell:last-child { border-right: none; }
+.policy-cell-label { font-size: 11px; color: #aaa; margin-bottom: 7px; }
+.policy-cell-title { font-size: 13px; font-weight: 700; color: #1a1a1a; line-height: 1.5; }
+.policy-cell-sub   { font-size: 11px; color: #aaa; margin-top: 4px; }
+.plan-row { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.plan-item { display: flex; align-items: baseline; gap: 6px; }
+.plan-name { width: 50px; font-weight: 700; }
+
+/* Data note */
+.data-note { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: #aaa; background: #FAFAF9; border: 1px solid #EBEBEA; border-radius: 6px; padding: 4px 10px; margin-bottom: 14px; }
+.data-note strong { color: #888; }
+
+/* Footer */
+.footer { margin-top: 40px; padding: 16px 20px; background: #FAFAF9; border-radius: 10px; font-size: 11px; color: #C0C0C0; line-height: 1.9; }
+.footer strong { color: #B0B0B0; }
+
+@media print {
+  body { background: #fff; }
+  .sc-btn, .kpi { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+<!-- Header -->
+<div class="header">
+  <div class="header-top">
+    <div>
+      <div class="doc-badge">멤버십 보상 정책 · 시뮬레이션</div>
+      <h1>멤버십 보상 풀 이월 + 증액 분석</h1>
+      <p class="desc">
+        멤버십 비율·활동 건수 증가에 따른 여유 풀 이월 효과와, 1인당 보상이 과도하게 낮아질 때 풀을 자동 증액하는
+        기준(전문가 상위 보상 → 하위 기준 도달 시 중위 기준으로 복원)의 복합 시뮬레이션입니다.
+      </p>
+    </div>
+    <div class="header-meta">기준: 2026-03-24 · 작성: Product</div>
+  </div>
+</div>
+
+<!-- Policy -->
+<div class="policy-grid" style="margin-bottom:4px;">
+  <div class="policy-grid-header">운영 구조</div>
+  <div class="policy-grid-inner">
+    <div class="policy-cell">
+      <div class="policy-cell-label">① Pool 분리</div>
+      <div class="policy-cell-title">기본 풀 50% + 멤버십 풀 50%</div>
+      <div class="policy-cell-sub">일일 기본 풀 1,999,999 베리</div>
+    </div>
+    <div class="policy-cell">
+      <div class="policy-cell-label">② 플랜별 보상 배율</div>
+      <div class="plan-row">
+        <div class="plan-item"><span class="plan-name" style="color:#555;">일반</span><span style="font-weight:800;color:#555;">1×</span><span style="font-size:10px;color:#ccc;">기본 풀만</span></div>
+        <div class="plan-item"><span class="plan-name" style="color:#7C3AED;">베이직</span><span style="font-weight:800;color:#7C3AED;">1.2×</span><span style="font-size:10px;color:#ccc;">+20% 추가</span></div>
+        <div class="plan-item"><span class="plan-name" style="color:#DC2626;">프리미엄</span><span style="font-weight:800;color:#DC2626;">2×</span><span style="font-size:10px;color:#ccc;">+100% 추가</span></div>
+      </div>
+    </div>
+    <div class="policy-cell">
+      <div class="policy-cell-label">③ 증액 트리거 기준</div>
+      <div style="font-size:12px;line-height:1.8;color:#555;">
+        <span style="color:#DC2626;font-weight:700;">전문가 상위 보상</span> ≤ <span style="font-weight:700;">120.1 B</span> (현재 하위 기준)<br>
+        → 풀 증액: <span style="color:#DC2626;font-weight:700;">전문가 상위 보상</span> = <span style="font-weight:700;">195.5 B</span> (현재 중위 기준)<br>
+        <span style="font-size:10.5px;color:#bbb;">이후 재하락 시 동일 기준으로 반복 증액</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Scenarios -->
+<div class="sec-label" style="margin-top:28px;">시나리오</div>
+<div class="scenario-row">
+  <button class="sc-btn" id="sc-0" onclick="applyScenario(0)">
+    <span class="sc-name">초기 도입기</span>
+    <span class="sc-desc">베이직 10% · 프리미엄 5% · 성장 5%</span>
+  </button>
+  <button class="sc-btn active" id="sc-1" onclick="applyScenario(1)">
+    <span class="sc-name">성장 단계</span>
+    <span class="sc-desc">베이직 20% · 프리미엄 10% · 성장 10%</span>
+  </button>
+  <button class="sc-btn" id="sc-2" onclick="applyScenario(2)">
+    <span class="sc-name">안정 단계</span>
+    <span class="sc-desc">베이직 30% · 프리미엄 20% · 성장 20%</span>
+  </button>
+  <button class="sc-btn" id="sc-3" onclick="applyScenario(3)">
+    <span class="sc-name">멤버십 성숙기</span>
+    <span class="sc-desc">베이직 40% · 프리미엄 40% · 성장 30%</span>
+  </button>
+  <button class="sc-btn" id="sc-custom" onclick="applyScenario(-1)">
+    <span class="sc-name">직접 설정</span>
+    <span class="sc-desc">슬라이더 조작</span>
+  </button>
+</div>
+
+<!-- Controls -->
+<div class="ctrl-panel">
+  <div class="ctrl-panel-title"><span class="dot"></span> 시뮬레이션 변수</div>
+  <div class="ctrl-grid">
+    <div class="ctrl">
+      <div class="ctrl-top">
+        <span class="ctrl-name" style="color:#7C3AED;">베이직 멤버십 비율</span>
+        <span class="ctrl-val" id="lbl-basic" style="color:#7C3AED;">20%</span>
+      </div>
+      <input type="range" id="sl-basic" min="0" max="100" value="20" step="5" style="accent-color:#7C3AED;" oninput="onSlide()">
+      <span class="ctrl-hint">활동 유저 중 베이직 플랜 비율</span>
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-top">
+        <span class="ctrl-name" style="color:#DC2626;">프리미엄 멤버십 비율</span>
+        <span class="ctrl-val" id="lbl-premium" style="color:#DC2626;">10%</span>
+      </div>
+      <input type="range" id="sl-premium" min="0" max="100" value="10" step="5" style="accent-color:#DC2626;" oninput="onSlide()">
+      <span class="ctrl-hint">활동 유저 중 프리미엄 플랜 비율</span>
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-top">
+        <span class="ctrl-name" style="color:#C2410C;">월 활동 건수 성장률</span>
+        <span class="ctrl-val" id="lbl-growth" style="color:#C2410C;">10%</span>
+      </div>
+      <input type="range" id="sl-growth" min="0" max="50" value="10" step="5" style="accent-color:#C2410C;" oninput="onSlide()">
+      <span class="ctrl-hint">활동 건수 증가 → 1인당 보상 희석</span>
+    </div>
+    <div class="ctrl">
+      <div class="ctrl-top">
+        <span class="ctrl-name">분석 기간</span>
+        <span class="ctrl-val" id="lbl-months" style="color:#555;">24개월</span>
+      </div>
+      <input type="range" id="sl-months" min="3" max="36" value="24" step="1" style="accent-color:#888;" oninput="onSlide()">
+      <span class="ctrl-hint">2026년 4월 기준</span>
+    </div>
+  </div>
+  <div class="util-bar">
+    멤버십 합계:&nbsp;<span class="badge badge-blue" id="badge-total">–</span>
+    일반:&nbsp;<strong id="badge-normal">–</strong>
+    &nbsp;·&nbsp;
+    Pool B 잔여율:&nbsp;<span class="badge badge-green" id="badge-surplus">–</span>
+    &nbsp;·&nbsp;
+    최종 활동 건수:&nbsp;<span class="badge badge-orange" id="badge-acts">–</span>
+  </div>
+  <!-- Toggle -->
+  <div class="toggle-row">
+    <label class="toggle-wrap">
+      <input type="checkbox" id="toggle-trigger" checked onchange="onSlide()">
+      <span class="toggle-slider"></span>
+    </label>
+    <span class="toggle-label">풀 증액 기준 적용</span>
+    <span class="toggle-desc">전문가 상위 보상 ≤ 120.1 B 시 풀 증액 → 195.5 B 복원 / 토글 off 시 증액 없는 시나리오와 비교 가능</span>
+  </div>
+</div>
+
+<!-- KPIs -->
+<div class="sec-label">핵심 지표</div>
+<div class="kpi-grid">
+  <div class="kpi hl">
+    <div class="kpi-label">기본 일일 보상 풀</div>
+    <div class="kpi-val">1,999,999 B</div>
+    <div class="kpi-sub">Pool A 999,999 · Pool B 1,000,000</div>
+  </div>
+  <div class="kpi good">
+    <div class="kpi-label">첫 달 월 여유 풀</div>
+    <div class="kpi-val" id="kpi-monthly">–</div>
+    <div class="kpi-sub" id="kpi-monthly-sub">–</div>
+  </div>
+  <div class="kpi trigger">
+    <div class="kpi-label" id="kpi-trigger-label">증액 발생</div>
+    <div class="kpi-val" id="kpi-trigger-val">–</div>
+    <div class="kpi-sub" id="kpi-trigger-sub">–</div>
+  </div>
+  <div class="kpi">
+    <div class="kpi-label" id="kpi-final-label">최종 일일 풀</div>
+    <div class="kpi-val td-pool" id="kpi-final">–</div>
+    <div class="kpi-sub" id="kpi-final-sub">–</div>
+  </div>
+</div>
+
+<!-- Insight -->
+<div class="insight" id="insight-box" style="margin-top:12px;">분석 중...</div>
+
+<!-- Trigger event list -->
+<div class="sec-label">증액 이벤트</div>
+<div id="trigger-events-wrap">
+  <div class="trigger-none">설정된 기간 내 증액 트리거 없음</div>
+</div>
+
+<hr>
+
+<!-- Charts row 1: pool + surplus -->
+<div class="sec-label">월별 일일 보상 풀 추이</div>
+<div class="chart-row">
+  <div class="chart-card">
+    <div class="chart-card-title">
+      일일 보상 풀 변화
+      <span>이월 효과 + 증액 이벤트 · 점선 = 증액 없는 경우</span>
+    </div>
+    <div class="chart-wrap"><canvas id="chart-pool"></canvas></div>
+  </div>
+  <div class="chart-card">
+    <div class="chart-card-title">월별 여유 풀 발생량 <span>다음 달 이월</span></div>
+    <div class="chart-wrap-sm"><canvas id="chart-surplus"></canvas></div>
+  </div>
+</div>
+
+<hr>
+
+<!-- Chart: reward trajectory -->
+<div class="sec-label">대표 활동 유형별 실수령 보상 변화</div>
+<div class="chart-card">
+  <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:10px;margin-bottom:4px;">
+    <div>
+      <div class="chart-card-title" style="margin:0 0 4px 0;">멤버십 유형별 보상 추이</div>
+      <div class="data-note">
+        <svg width="11" height="11" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="5.5" stroke="#bbb"/><path d="M6 5v4M6 3.5v.5" stroke="#bbb" stroke-width="1.2" stroke-linecap="round"/></svg>
+        티어: <strong>2026-03-24 실측 점수 구간 기준</strong> (상·중·하 = 점수 분포 상·중·하 구간 평균) · 보상은 프리미엄 기준
+      </div>
+    </div>
+    <div class="tab-row">
+      <button class="tab active" id="tab-exp" onclick="setRewardTab('exp')">전문가 답변 상위</button>
+      <button class="tab" id="tab-ans" onclick="setRewardTab('ans')">일반 답변 상위</button>
+      <button class="tab" id="tab-qst" onclick="setRewardTab('qst')">일반 질문 상위</button>
+    </div>
+  </div>
+  <div style="position:relative;width:100%;height:300px;margin-top:12px;"><canvas id="chart-reward"></canvas></div>
+  <div class="legend-row" style="margin-top:12px;">
+    <div class="legend-item"><div class="legend-dash" style="background:#888;"></div>일반 (1×)</div>
+    <div class="legend-item"><div class="legend-dash" style="background:#7C3AED;"></div>베이직 (1.2×)</div>
+    <div class="legend-item"><div class="legend-dash" style="background:#DC2626;"></div>프리미엄 (2×)</div>
+    <div class="legend-item" style="color:#aaa;"><div style="width:16px;border-top:2px dashed #ccc;"></div>멤버십 도입 전</div>
+    <div class="legend-item" style="color:#aaa;"><div style="width:16px;border-top:1px dashed #f97316;"></div>트리거 기준 (120.1 B)</div>
+    <div class="legend-item" style="color:#aaa;"><div style="width:16px;border-top:1px dashed #22c55e;"></div>복원 목표 (195.5 B)</div>
+  </div>
+</div>
+
+<hr>
+
+<!-- Table -->
+<div class="sec-label">월별 상세 내역</div>
+<div class="tbl-card">
+  <div style="overflow-x:auto;">
+  <table>
+    <thead>
+      <tr>
+        <th>월</th>
+        <th>기본 풀</th>
+        <th>일일 풀 (이월 포함)</th>
+        <th>증액 여부</th>
+        <th>Pool B 잔여/일</th>
+        <th>이월 총량</th>
+        <th>활동 건수</th>
+        <th>전문가답변 상위<br><span style="font-weight:400;font-size:9px;">일반 / 베이직 / 프리미엄</span></th>
+        <th>일반답변 상위<br><span style="font-weight:400;font-size:9px;">일반 / 베이직 / 프리미엄</span></th>
+        <th>일반질문 상위<br><span style="font-weight:400;font-size:9px;">일반 / 베이직 / 프리미엄</span></th>
+      </tr>
+    </thead>
+    <tbody id="tbl-body"></tbody>
+  </table>
+  </div>
+</div>
+
+<!-- Footer -->
+<div class="footer">
+  <strong>계산 방식 및 가정</strong><br>
+  · 기본 일일 활동 보상 풀 1,999,999 B → Pool A(50%) / Pool B(50%) 분리. 멤버십 풀 소진 = Pool A × (베이직×0.2 + 프리미엄×1.0); 잔여 × 당월 일수 = 이월량<br>
+  · 당월 일일 풀 = 기본 풀 + 전월 이월 총량 ÷ 당월 일수. 기본 풀은 증액 이벤트 발생 시 상향 조정<br>
+  · 활동 건수 = 7,671건/일(2026-03-24) × (1+성장률)^t. 보상 = 티어 기준값 × (일일풀 / 1,999,999) × (7,671 / 건수) × 멤버십 배율<br>
+  · 증액 트리거: 프리미엄 전문가 상위 보상 ≤ 120.1 B → 195.5 B 복원. 새 기본 풀 = (195.5 / 308.6) × 1,999,999 × (건수 / 7,671)<br>
+  · 티어 기준값: 2026-03-24 실측 점수 구간 기준 (상위 308.6 B · 중위 195.5 B · 하위 120.1 B)
+</div>
+
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-annotation/3.0.1/chartjs-plugin-annotation.min.js"></script>
+<script>
+
+// ── Constants ───────────────────────────────────────────────────
+const BASE_POOL = 1999999;
+const BASE_ACTS = 7671;
+
+// 전문가 답변 티어 보상 (2026-03-24 실측, full BASE_POOL 기준)
+const EXP_HIGH = 308.6;  // 상위 → 트리거 감시 대상
+const EXP_MID  = 195.5;  // 중위 → 증액 복원 목표
+const EXP_LOW  = 120.1;  // 하위 → 트리거 임계값
+
+const TIERS = {
+  exp: { label: '전문가 답변 상위', r: EXP_HIGH },
+  ans: { label: '일반 답변 상위',   r: 68.2    },
+  qst: { label: '일반 질문 상위',   r: 35.8    },
+};
+
+const MONTH_NAMES = ['4월','5월','6월','7월','8월','9월','10월','11월','12월',
+                      '1월','2월','3월','4월','5월','6월','7월','8월','9월',
+                      '10월','11월','12월','1월','2월','3월','4월','5월','6월',
+                      '7월','8월','9월','10월','11월','12월','1월','2월','3월'];
+const MONTH_LONG  = ['2026-04','2026-05','2026-06','2026-07','2026-08','2026-09',
+                      '2026-10','2026-11','2026-12','2027-01','2027-02','2027-03',
+                      '2027-04','2027-05','2027-06','2027-07','2027-08','2027-09',
+                      '2027-10','2027-11','2027-12','2028-01','2028-02','2028-03',
+                      '2028-04','2028-05','2028-06','2028-07','2028-08','2028-09',
+                      '2028-10','2028-11','2028-12','2029-01','2029-02','2029-03'];
+const MONTH_DAYS  = [30,31,30,31,31,30,31,30,31,31,28,31,
+                      30,31,30,31,31,30,31,30,31,31,28,31,
+                      30,31,30,31,31,30,31,30,31,31,28,31];
+
+const SCENARIOS = [
+  { basic:10, premium: 5, growth: 5, months:24 },
+  { basic:20, premium:10, growth:10, months:24 },
+  { basic:30, premium:20, growth:20, months:24 },
+  { basic:40, premium:40, growth:30, months:24 },
+];
+
+let activeRewardTab = 'exp';
+let charts = {};
+let lastData = null;       // simulation result with trigger
+let lastDataNoTrig = null; // simulation result without trigger
+
+// ── Simulation ──────────────────────────────────────────────────
+function simulate(basic_r, premium_r, growth_r, num_months, apply_trigger) {
+  const use_rate = Math.min(1, 0.2 * basic_r + premium_r);
+  const sf       = Math.max(0, 1 - use_rate);
+
+  const results       = [];
+  let prev_surplus    = 0;
+  let cur_base_pool   = BASE_POOL;  // may increase at trigger events
+  const trigger_events = [];
+
+  for (let i = 0; i < num_months; i++) {
+    const days      = MONTH_DAYS[i];
+    const acts      = BASE_ACTS * Math.pow(1 + growth_r, i);
+    const acts_scale= BASE_ACTS / acts;
+
+    // Daily pool before possible trigger
+    const carryover_day = i === 0 ? 0 : prev_surplus / days;
+    let daily_pool = cur_base_pool + carryover_day;
+
+    // Effective premium 전문가 상위 reward (프리미엄 = 1.0 mult on pool_a = 2x × 0.5)
+    const exp_prem = EXP_HIGH * (daily_pool / BASE_POOL) * acts_scale * 1.0;
+
+    // ── Trigger check ──────────────────────────────────────────
+    let triggered = false;
+    if (apply_trigger && exp_prem <= EXP_LOW) {
+      // Required daily_pool to restore premium 전문가 상위 to EXP_MID
+      // EXP_HIGH × (target_pool / BASE_POOL) × acts_scale = EXP_MID
+      const target_daily = (EXP_MID / EXP_HIGH) * BASE_POOL / acts_scale;
+      const new_base     = target_daily - carryover_day;
+      const old_base     = cur_base_pool;
+
+      if (new_base > cur_base_pool) {
+        trigger_events.push({
+          month_idx : i,
+          name      : MONTH_LONG[i],
+          old_base  : Math.round(old_base),
+          new_base  : Math.round(new_base),
+          old_daily : Math.round(daily_pool),
+          new_daily : Math.round(target_daily),
+          count     : trigger_events.length + 1,
+        });
+        cur_base_pool = new_base;
+        daily_pool    = target_daily;
+        triggered     = true;
+      }
+    }
+
+    const pool_scale  = daily_pool / BASE_POOL;
+    const base_mult   = pool_scale * acts_scale;
+    const pool_b      = daily_pool * 0.5;
+    const unused_day  = pool_b * sf;
+    const monthly_surplus = unused_day * days;
+
+    results.push({
+      i, days,
+      name: MONTH_NAMES[i],
+      name_long: MONTH_LONG[i],
+      daily_pool, cur_base_pool,
+      pool_b, unused_day, monthly_surplus,
+      carryover_day, acts: Math.round(acts),
+      pool_scale, acts_scale, base_mult,
+      triggered,
+      m_normal : base_mult * 0.5,
+      m_basic  : base_mult * 0.5 * 1.2,
+      m_premium: base_mult * 0.5 * 2.0,
+    });
+
+    prev_surplus = monthly_surplus;
+  }
+
+  return { results, trigger_events };
+}
+
+// ── Formatting ──────────────────────────────────────────────────
+const fmt  = n => Math.round(n).toLocaleString();
+const fmtK = n => n >= 1e7 ? (n/1e6).toFixed(0)+'만' : n >= 1e6 ? (n/1e6).toFixed(1)+'만' : fmt(n);
+
+// ── Scenario ────────────────────────────────────────────────────
+function applyScenario(idx) {
+  document.querySelectorAll('.sc-btn').forEach(b => b.classList.remove('active'));
+  if (idx === -1) { document.getElementById('sc-custom').classList.add('active'); return; }
+  const sc = SCENARIOS[idx];
+  document.getElementById('sc-' + idx).classList.add('active');
+  document.getElementById('sl-basic').value   = sc.basic;
+  document.getElementById('sl-premium').value = sc.premium;
+  document.getElementById('sl-growth').value  = sc.growth;
+  document.getElementById('sl-months').value  = sc.months;
+  onSlide();
+}
+
+// ── onSlide ─────────────────────────────────────────────────────
+function onSlide() {
+  const b = parseInt(document.getElementById('sl-basic').value);
+  const p = parseInt(document.getElementById('sl-premium').value);
+  const g = parseInt(document.getElementById('sl-growth').value);
+  const m = parseInt(document.getElementById('sl-months').value);
+  const doTrig = document.getElementById('toggle-trigger').checked;
+
+  document.getElementById('lbl-basic').textContent   = b + '%';
+  document.getElementById('lbl-premium').textContent = p + '%';
+  document.getElementById('lbl-growth').textContent  = g + '%';
+  document.getElementById('lbl-months').textContent  = m + '개월';
+
+  const total    = b + p;
+  const use_rate = Math.min(1, 0.2 * b/100 + p/100);
+  const sf       = Math.max(0, 1 - use_rate);
+  const final_acts = Math.round(BASE_ACTS * Math.pow(1 + g/100, m - 1));
+
+  document.getElementById('badge-total').textContent   = total + '%';
+  document.getElementById('badge-total').className     = total > 100 ? 'badge badge-red' : 'badge badge-blue';
+  document.getElementById('badge-normal').textContent  = Math.max(0,100-total) + '%';
+  document.getElementById('badge-surplus').textContent = (sf*100).toFixed(0) + '%';
+  document.getElementById('badge-acts').textContent    = fmt(final_acts) + '건/일';
+
+  if (total > 100) {
+    document.getElementById('insight-box').innerHTML = '<span class="tag tag-red">⚠️ 오류</span> 베이직+프리미엄 합계가 100%를 초과했습니다.';
+    return;
+  }
+
+  const { results, trigger_events } = simulate(b/100, p/100, g/100, m, doTrig);
+  const noTrig = simulate(b/100, p/100, g/100, m, false);
+
+  lastData      = { results, trigger_events };
+  lastDataNoTrig = noTrig;
+
+  updateKPIs(results, trigger_events);
+  updateInsight(results, trigger_events, b, p, g, sf, doTrig);
+  renderTriggerEvents(trigger_events, doTrig);
+  drawPoolChart(results, noTrig.results, trigger_events);
+  drawSurplusChart(results);
+  drawRewardChart(results, noTrig.results, trigger_events);
+  updateTable(results, trigger_events);
+}
+
+// ── KPIs ────────────────────────────────────────────────────────
+function updateKPIs(results, trigger_events) {
+  const n    = results.length;
+  const d0   = results[0];
+  const dEnd = results[n-1];
+
+  document.getElementById('kpi-monthly').textContent     = fmtK(d0.monthly_surplus) + ' B';
+  document.getElementById('kpi-monthly-sub').textContent = fmt(Math.round(d0.unused_day)) + ' B/일 × ' + d0.days + '일';
+
+  if (trigger_events.length > 0) {
+    document.getElementById('kpi-trigger-label').textContent = '증액 발생';
+    document.getElementById('kpi-trigger-val').textContent   = trigger_events.length + '회';
+    document.getElementById('kpi-trigger-sub').textContent   = '첫 증액: ' + trigger_events[0].name;
+  } else {
+    document.getElementById('kpi-trigger-label').textContent = '증액 발생';
+    document.getElementById('kpi-trigger-val').textContent   = '없음';
+    document.getElementById('kpi-trigger-sub').textContent   = '분석 기간 내 트리거 미발생';
+  }
+
+  const pct = ((dEnd.daily_pool - BASE_POOL) / BASE_POOL * 100);
+  document.getElementById('kpi-final-label').textContent = n + '개월 후 일일 풀';
+  document.getElementById('kpi-final').textContent       = fmt(Math.round(dEnd.daily_pool)) + ' B';
+  document.getElementById('kpi-final-sub').textContent   = (pct >= 0.05 ? '+' : '') + pct.toFixed(1) + '% (기본 풀 대비)';
+}
+
+// ── Insight ─────────────────────────────────────────────────────
+function updateInsight(results, trigger_events, b, p, g, sf, doTrig) {
+  const n    = results.length;
+  const dEnd = results[n-1];
+  const totalCarry = results.reduce((s,d) => s + d.monthly_surplus, 0);
+  const poolPct    = ((dEnd.daily_pool - BASE_POOL) / BASE_POOL * 100);
+  const actsPct    = ((dEnd.acts - BASE_ACTS) / BASE_ACTS * 100);
+  const el         = document.getElementById('insight-box');
+
+  let html = '';
+  const sfPct = (sf * 100).toFixed(0);
+
+  if (!doTrig) {
+    html = `<span class="tag tag-blue">증액 없음</span> Pool B 잔여율 <strong>${sfPct}%</strong> → ${n}개월 누적 이월 <strong>${fmtK(totalCarry)} B</strong>. `;
+    html += `활동 건수 <strong>+${actsPct.toFixed(0)}%</strong> 증가로 보상 희석. `;
+    html += `최종 프리미엄 전문가 상위 보상: <strong>${(EXP_HIGH * dEnd.m_premium).toFixed(1)} B</strong>.`;
+  } else if (trigger_events.length === 0) {
+    html = `<span class="tag tag-green">증액 불필요</span> 분석 기간(${n}개월) 내 트리거 미발생. `;
+    html += `Pool B 잔여율 ${sfPct}%로 이월이 활동 증가 희석을 상쇄합니다. `;
+    html += `최종 프리미엄 전문가 상위 보상: <strong>${(EXP_HIGH * dEnd.m_premium).toFixed(1)} B</strong> (트리거 기준 120.1 B 상회 유지).`;
+  } else {
+    html = `<span class="tag tag-orange">증액 ${trigger_events.length}회</span> `;
+    html += trigger_events.map((ev,i) =>
+      `${i+1}차 증액 <strong>${ev.name}</strong> (기본 풀 <strong>${fmt(ev.old_base)} → ${fmt(ev.new_base)} B</strong>)`
+    ).join(' · ') + '. ';
+    html += `최종 일일 풀 <strong>${fmt(Math.round(dEnd.daily_pool))} B</strong>(기본 풀 대비 <strong>+${poolPct.toFixed(1)}%</strong>). `;
+    html += `증액 후 프리미엄 전문가 상위 보상이 195.5 B(중위 기준)로 복원되며, 이후 재증가하는 활동 건수에 따라 다시 희석됩니다.`;
+  }
+  el.innerHTML = html;
+}
+
+// ── Trigger events panel ─────────────────────────────────────────
+function renderTriggerEvents(trigger_events, doTrig) {
+  const wrap = document.getElementById('trigger-events-wrap');
+  if (!doTrig || trigger_events.length === 0) {
+    wrap.innerHTML = '<div class="trigger-none">' + (doTrig ? '설정된 기간 내 증액 트리거 없음' : '증액 기준 미적용 상태') + '</div>';
+    return;
+  }
+  wrap.innerHTML = '<div class="trigger-events">' +
+    trigger_events.map(ev => `
+      <div class="trigger-event-card">
+        <div class="ev-badge">${ev.count}차 증액</div>
+        <div class="ev-month">${ev.name}</div>
+        <div class="ev-detail">
+          기본 풀 ${fmt(ev.old_base)} B → <strong>${fmt(ev.new_base)} B</strong>
+          &nbsp;·&nbsp; 일일 풀 ${fmt(ev.old_daily)} → ${fmt(ev.new_daily)} B
+          &nbsp;·&nbsp; 전문가 상위(프리미엄) 복원: ${(EXP_HIGH*(ev.new_daily/BASE_POOL)*(BASE_ACTS / (BASE_ACTS * Math.pow(1+parseInt(document.getElementById('sl-growth').value)/100, ev.month_idx) / BASE_ACTS )*BASE_ACTS)).toFixed(1)} → 195.5 B
+        </div>
+        <div class="ev-arrow">⬆ +${(((ev.new_base - ev.old_base) / ev.old_base)*100).toFixed(1)}%</div>
+      </div>
+    `).join('') + '</div>';
+}
+
+// ── Pool chart ───────────────────────────────────────────────────
+function drawPoolChart(results, noTrigResults, trigger_events) {
+  if (charts.pool) charts.pool.destroy();
+  const ctx = document.getElementById('chart-pool').getContext('2d');
+
+  const annotations = {};
+  trigger_events.forEach((ev, i) => {
+    annotations['trig_line_' + i] = {
+      type: 'line', xMin: ev.month_idx, xMax: ev.month_idx,
+      borderColor: '#f97316', borderWidth: 2, borderDash: [4,3],
+      label: {
+        display: true,
+        content: `⬆ ${ev.count}차 증액`,
+        position: 'start',
+        backgroundColor: '#f97316', color: '#fff',
+        font: { size: 10, weight: '700' }, padding: { x:5, y:3 }, borderRadius: 4,
+      }
+    };
+  });
+
+  charts.pool = new Chart(ctx, {
+    data: {
+      labels: results.map(d => d.name),
+      datasets: [
+        {
+          type: 'line',
+          label: '일일 보상 풀 (증액 + 이월)',
+          data: results.map(d => Math.round(d.daily_pool)),
+          borderColor: '#4338CA', backgroundColor: 'rgba(67,56,202,0.06)',
+          borderWidth: 2.5, pointRadius: 3, fill: true, tension: 0.3, yAxisID: 'y',
+        },
+        {
+          type: 'line',
+          label: '일일 보상 풀 (이월만)',
+          data: noTrigResults.map(d => Math.round(d.daily_pool)),
+          borderColor: '#93C5FD', borderWidth: 1.5, borderDash: [4,3],
+          pointRadius: 0, fill: false, tension: 0.3, yAxisID: 'y',
+        },
+        {
+          type: 'line',
+          label: '기본 풀 기준선',
+          data: results.map(() => BASE_POOL),
+          borderColor: '#E0E0DE', borderWidth: 1, borderDash: [5,4],
+          pointRadius: 0, fill: false, yAxisID: 'y',
+        },
+        {
+          type: 'bar',
+          label: '활동 건수 (우축)',
+          data: results.map(d => d.acts),
+          backgroundColor: 'rgba(194,65,12,0.10)', borderColor: 'rgba(194,65,12,0.3)',
+          borderWidth: 1, borderRadius: 3, yAxisID: 'y2',
+        },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: true, position: 'bottom', labels: { font:{size:11}, boxWidth:14, padding:10 } },
+        tooltip: { callbacks: { label: c => c.datasetIndex===3 ? ` ${c.dataset.label}: ${c.parsed.y.toLocaleString()}건` : ` ${c.dataset.label}: ${c.parsed.y.toLocaleString()} B` } },
+        annotation: { annotations }
+      },
+      scales: {
+        x: { grid:{display:false}, ticks:{font:{size:11}, maxTicksLimit:12} },
+        y: { grid:{color:'rgba(0,0,0,0.04)'}, ticks:{font:{size:11}, callback: v=>(v/1e6).toFixed(2)+'만 B'}, title:{display:true, text:'일일 풀 (베리)', font:{size:10}, color:'#ccc'} },
+        y2: { position:'right', grid:{display:false}, ticks:{font:{size:11}, callback: v=>v.toLocaleString()+'건'}, title:{display:true, text:'활동 건수', font:{size:10}, color:'#C2410C'} }
+      }
+    }
+  });
+}
+
+// ── Surplus chart ────────────────────────────────────────────────
+function drawSurplusChart(results) {
+  if (charts.surplus) charts.surplus.destroy();
+  const ctx = document.getElementById('chart-surplus').getContext('2d');
+  const max = Math.max(...results.map(d => d.monthly_surplus), 1);
+
+  charts.surplus = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: results.map(d => d.name),
+      datasets: [{
+        label: '월 여유 풀 (이월량)',
+        data: results.map(d => Math.round(d.monthly_surplus)),
+        backgroundColor: results.map((d,i) => d.triggered ? 'rgba(249,115,22,0.55)' : `rgba(67,56,202,${0.2 + (d.monthly_surplus/max)*0.65})`),
+        borderRadius: 4, borderSkipped: false,
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend:{display:false},
+        tooltip:{ callbacks:{ label: c => ` 이월량: ${c.parsed.y.toLocaleString()} B` + (results[c.dataIndex].triggered ? ' ⬆ 증액 발생' : '') } }
+      },
+      scales: {
+        x: { grid:{display:false}, ticks:{font:{size:11}, maxTicksLimit:12} },
+        y: { grid:{color:'rgba(0,0,0,0.04)'}, ticks:{font:{size:11}, callback: v => v>=1e6?(v/1e6).toFixed(1)+'만':v.toLocaleString()} }
+      }
+    }
+  });
+}
+
+// ── Reward chart ─────────────────────────────────────────────────
+function setRewardTab(tab) {
+  activeRewardTab = tab;
+  document.querySelectorAll('.tab').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  if (lastData) drawRewardChart(lastData.results, lastDataNoTrig.results, lastData.trigger_events);
+}
+
+function drawRewardChart(results, noTrigResults, trigger_events) {
+  if (charts.reward) charts.reward.destroy();
+  const ctx  = document.getElementById('chart-reward').getContext('2d');
+  const tier = TIERS[activeRewardTab];
+
+  const annotations = {};
+  // Trigger threshold and restore target lines (only for 전문가 상위 tab)
+  if (activeRewardTab === 'exp') {
+    annotations.trigLine = {
+      type: 'line', yMin: EXP_LOW, yMax: EXP_LOW,
+      borderColor: '#f97316', borderWidth: 1.5, borderDash: [4,3],
+      label: { display: true, content: '트리거 기준 120.1 B', position: 'end', backgroundColor: '#f97316', color: '#fff', font:{size:9,weight:'700'}, padding:{x:4,y:2}, borderRadius:3 }
+    };
+    annotations.restoreLine = {
+      type: 'line', yMin: EXP_MID, yMax: EXP_MID,
+      borderColor: '#22c55e', borderWidth: 1.5, borderDash: [4,3],
+      label: { display: true, content: '복원 목표 195.5 B', position: 'end', backgroundColor: '#22c55e', color: '#fff', font:{size:9,weight:'700'}, padding:{x:4,y:2}, borderRadius:3 }
+    };
+  }
+  trigger_events.forEach((ev, i) => {
+    annotations['tv_' + i] = {
+      type: 'line', xMin: ev.month_idx, xMax: ev.month_idx,
+      borderColor: '#f97316', borderWidth: 1.5, borderDash: [3,3],
+    };
+  });
+
+  charts.reward = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: results.map(d => d.name),
+      datasets: [
+        { label: '멤버십 도입 전',   data: results.map(()=>tier.r), borderColor:'rgba(0,0,0,0.1)', borderWidth:1.5, borderDash:[5,4], pointRadius:0, fill:false },
+        { label: '일반 (증액 포함)',  data: results.map(d=>+(tier.r*d.m_normal).toFixed(2)),  borderColor:'#888', borderWidth:2, pointRadius:2.5, fill:false, tension:0.3 },
+        { label: '베이직 (증액 포함)',data: results.map(d=>+(tier.r*d.m_basic).toFixed(2)),   borderColor:'#7C3AED', borderWidth:2.5, pointRadius:2.5, fill:false, tension:0.3 },
+        { label: '프리미엄 (증액 포함)',data: results.map(d=>+(tier.r*d.m_premium).toFixed(2)), borderColor:'#DC2626', borderWidth:2.5, pointRadius:2.5, fill:false, tension:0.3 },
+        { label: '프리미엄 (이월만)', data: noTrigResults.map(d=>+(tier.r*d.m_premium).toFixed(2)), borderColor:'rgba(220,38,38,0.3)', borderWidth:1.5, borderDash:[4,3], pointRadius:0, fill:false, tension:0.3 },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${c.parsed.y.toFixed(1)} B` } },
+        annotation: { annotations }
+      },
+      scales: {
+        x: { grid:{display:false}, ticks:{font:{size:11}, maxTicksLimit:12} },
+        y: { grid:{color:'rgba(0,0,0,0.04)'}, ticks:{font:{size:11}, callback:v=>v+' B'}, title:{display:true, text:'1회 보상 (베리)', font:{size:10}, color:'#ccc'} }
+      }
+    }
+  });
+}
+
+// ── Table ─────────────────────────────────────────────────────────
+function updateTable(results, trigger_events) {
+  const tbody = document.getElementById('tbl-body');
+  const trigMonths = new Set(trigger_events.map(e => e.month_idx));
+  tbody.innerHTML = '';
+
+  results.forEach(d => {
+    const isTrig = trigMonths.has(d.i);
+    const tr     = document.createElement('tr');
+    if (isTrig) tr.className = 'trigger-row';
+
+    const addStr = d.carryover_day > 0
+      ? `<span class="td-up">+${fmt(Math.round(d.carryover_day))}</span>` : '<span style="color:#ddd">–</span>';
+    const basePct = ((d.cur_base_pool - BASE_POOL) / BASE_POOL * 100);
+    const basePctStr = basePct > 0.05 ? ` <span style="font-size:9.5px;color:#FDBA74;">(+${basePct.toFixed(1)}%)</span>` : '';
+    const trigStr = isTrig
+      ? `<span class="td-base-up">⬆ ${trigger_events.find(e=>e.month_idx===d.i).count}차 증액</span>` : '–';
+
+    const tc = key => {
+      const t = TIERS[key];
+      return `<td><span class="td-normal">${(t.r*d.m_normal).toFixed(1)}</span> / <span class="td-basic">${(t.r*d.m_basic).toFixed(1)}</span> / <span class="td-premium">${(t.r*d.m_premium).toFixed(1)}</span></td>`;
+    };
+
+    tr.innerHTML = `
+      <td>${d.name_long}</td>
+      <td>${fmt(Math.round(d.cur_base_pool))} B${basePctStr}</td>
+      <td class="td-pool">${fmt(Math.round(d.daily_pool))} B</td>
+      <td>${trigStr}</td>
+      <td>${fmt(Math.round(d.unused_day))} B</td>
+      <td>${fmt(Math.round(d.monthly_surplus))} B</td>
+      <td class="td-acts">${fmt(d.acts)}건</td>
+      ${tc('exp')}${tc('ans')}${tc('qst')}
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+// ── Init ──────────────────────────────────────────────────────────
+applyScenario(1);
+
+</script>
+</body>
+</html>
